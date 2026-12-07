@@ -11,6 +11,7 @@ use Componenta\Stdlib\FileLock;
 use Componenta\Stdlib\LockMode as NativeMode;
 
 return [
+    ...require __DIR__ . '/boundary-contract.php',
     'independent managers share exclusive ownership and release is conditional' => static function (Closure $same, string $directory): void {
         $a = new FileLockManager($directory);
         $b = new FileLockManager($directory);

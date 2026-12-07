@@ -25,7 +25,8 @@ PHP = os.environ.get("PHP_BINARY", "php")
 SUMMARY = re.compile(r"^(\d+) cases, (\d+) failures$", re.M)
 CONTRACT_FAILURE = re.compile(
     r"^FAIL |RuntimeException: (?:Expected |Seed \d+ step \d+:|"
-    r"Fork isolation failed|Fork during .+ failed|Unexpected parent ownership after )",
+    r"Fork isolation failed|Fork during .+ failed|Unexpected parent ownership after |Uncertain cleanup was not propagated)|"
+    r"Child process failed: .*?(?:indeterminate acquisition|Uncertain cleanup was not propagated|Componenta\\Lock\\LockException: Cannot acquire file lock)",
     re.M,
 )
 
@@ -70,13 +71,13 @@ class Audit:
             if not native.is_dir():
                 raise SystemExit("Install reviewed native file-lock dependency first.")
             self.env["COMPONENTA_FILE_LOCK_SRC"] = str(native)
-        self.fork_count = 8 if module == "core" else 3
+        self.fork_count = 8 if module == "core" else 5
         self.pest_test = "tests/LockTest.php" if module == "core" else "tests/FileLockAdapterTest.php"
         self.expected = None
 
     def commands(self):
         tests = [
-            ("portable", [PHP, "tests/run.php"], lambda s: SUMMARY.findall(s) == [(self.expected, "0")]),
+            ("portable", [PHP, "tests/run.php", "--fail-fast"], lambda s: SUMMARY.findall(s) == [(self.expected, "0")]),
             ("fork", [PHP, "tests/fork.php"], lambda s: s.count("PASS ") == self.fork_count),
         ]
         if self.module == "core":

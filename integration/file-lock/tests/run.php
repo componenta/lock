@@ -19,6 +19,7 @@ foreach ($cases as $name => $case) {
     } catch (Throwable $error) {
         ++$failed;
         fwrite(STDERR, "FAIL $name: $error\n");
+        if (in_array('--fail-fast', $argv, true)) { exit(1); }
     }
 }
 printf("%d cases, %d failures\n", count($cases), $failed);

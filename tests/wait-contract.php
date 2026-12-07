@@ -27,7 +27,11 @@ return [
     },
     'waiting acquires after an earlier lease expires before the deadline' => static function (Closure $same): void {
         $now = 0;
-        $clock = static function () use (&$now): int { return $now; };
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Polling failed to make progress.'); }
+            return $now;
+        };
         $manager = new MemoryLockManager($clock);
         $held = $manager->tryAcquireLease('key', 12);
         $waiter = new LockWaiter(5, $clock, static function (int $ns) use (&$now): void { $now += $ns; });
@@ -40,7 +44,11 @@ return [
     },
     'deadline is inclusive even when the previous lease expires at that instant' => static function (Closure $same): void {
         $now = 0;
-        $clock = static function () use (&$now): int { return $now; };
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Polling failed to make progress.'); }
+            return $now;
+        };
         $manager = new MemoryLockManager($clock);
         $held = $manager->tryAcquireLease('key', 12);
         $sleeps = [];
@@ -56,7 +64,11 @@ return [
     },
     'waiting for a lease preserves its requested TTL and mode' => static function (Closure $same): void {
         $now = 0;
-        $clock = static function () use (&$now): int { return $now; };
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Polling failed to make progress.'); }
+            return $now;
+        };
         $manager = new MemoryLockManager($clock);
         $held = $manager->tryAcquire('key');
         $waiter = new LockWaiter(5, $clock, static function (int $ns) use (&$now, $held): void {
@@ -75,7 +87,11 @@ return [
     },
     'interrupted sleep does not cause an early polling attempt' => static function (Closure $same): void {
         $now = 0;
-        $clock = static function () use (&$now): int { return $now; };
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Polling failed to make progress.'); }
+            return $now;
+        };
         $manager = new MemoryLockManager($clock);
         $manager->tryAcquireLease('key', 1);
         $waiter = new LockWaiter(5, $clock, static function (int $ns) use (&$now): void {
@@ -146,13 +162,22 @@ return [
             $same(true, $manager->tryAcquire('other')->release());
         }
         $now = 1;
-        $clock = static function () use (&$now): int { return $now; };
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Polling failed to make progress.'); }
+            return $now;
+        };
         $waiter = new LockWaiter(5, $clock, static function () use (&$now): void { $now = 0; });
-        $caught = false;
-        try { $waiter->acquireWithin($manager, 'key', 10); } catch (LockException) { $caught = true; }
-        $same(true, $caught);
+        $caught = null;
+        try { $waiter->acquireWithin($manager, 'key', 10); } catch (LockException $error) { $caught = $error; }
+        $same(true, $caught !== null);
+        $same(null, $caught->getPrevious());
         $cause = new RuntimeException('Sleep failed.');
-        $waiter = new LockWaiter(5, static fn (): int => 0, static function () use ($cause): never { throw $cause; });
+        $reads = 0;
+        $waiter = new LockWaiter(5, static function () use (&$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Failed sleep did not terminate polling.'); }
+            return 0;
+        }, static function () use ($cause): never { throw $cause; });
         $observed = null;
         try { $waiter->acquireWithin($manager, 'key', 10); } catch (LockException $e) { $observed = $e->getPrevious(); }
         $same($cause, $observed);
@@ -160,7 +185,11 @@ return [
     },
     'wait arithmetic remains exact at the maximum clock reading' => static function (Closure $same): void {
         $now = PHP_INT_MAX - 1_000_000;
-        $clock = static function () use (&$now): int { return $now; };
+        $reads = 0;
+        $clock = static function () use (&$now, &$reads): int {
+            if (++$reads > 64) { throw new RuntimeException('Polling failed to make progress.'); }
+            return $now;
+        };
         $manager = new MemoryLockManager($clock);
         $manager->tryAcquire('key');
         $waiter = new LockWaiter(100, $clock, static function (int $ns) use (&$now): void { $now += $ns; });

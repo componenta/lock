@@ -17,6 +17,7 @@ foreach ($scenarios as $name => $scenario) {
     } catch (Throwable $e) {
         ++$failures;
         fwrite(STDERR, "FAIL $name: {$e->getMessage()}\n");
+        if (in_array('--fail-fast', $argv, true)) { exit(1); }
     }
 }
 echo count($scenarios) . " cases, $failures failures\n";

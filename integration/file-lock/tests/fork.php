@@ -95,3 +95,34 @@ withDirectory(static function (string $directory): void {
     same('600', file_get_contents($path));
 });
 echo "PASS six concurrent workers committed 600 increments without loss\n";
+
+
+withDirectory(static function (string $directory): void {
+    $old = $directory . '/old';
+    $new = $directory . '/new';
+    $alias = $directory . '/alias';
+    mkdir($old, 0700);
+    mkdir($new, 0700);
+    if (!symlink($old, $alias)) { throw new RuntimeException('Cannot create private symlink.'); }
+    // Warm the cache, then change the symlink externally with no live owner.
+    same(realpath($old), (new FileLockManager($alias))->directory);
+    same('retargeted', child([__DIR__ . '/directory-worker.php', $alias, $new]));
+    same($new, (new FileLockManager($alias))->directory);
+});
+echo "PASS fresh manager resolves externally retargeted directory without stale cache\n";
+withDirectory(static function (string $directory): void {
+    $nested = $directory . '/tail\\';
+    mkdir($nested, 0700);
+    $manager = new FileLockManager($nested);
+    same($nested, $manager->directory);
+    $handle = $manager->tryAcquire('key');
+    $path = $nested . '/componenta-lock-v1-' . hash('sha256', 'key') . '.lock';
+    try {
+        same(true, $handle !== null && $handle->isHeld());
+        same(true, is_file($path));
+    } finally {
+        if ($handle !== null) { $handle->release(); }
+        if (is_file($path)) { unlink($path); }
+    }
+});
+echo "PASS literal POSIX backslash directory name is not trimmed\n";

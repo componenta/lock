@@ -8,6 +8,7 @@ use Componenta\Lock\CapacityException;
 use Componenta\Lock\LockException;
 
 return [
+    ...require __DIR__ . '/boundary-contract.php',
     'exclusive ownership excludes another acquisition until release' => static function (Closure $same): void {
         $manager = new MemoryLockManager();
         $lock = $manager->tryAcquire('order:1');
@@ -143,7 +144,7 @@ return [
         $manager = null;
         $reenter = true;
         $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$manager, &$reenter): int {
-            if ($reenter) { $manager->tryAcquire('nested'); }
+            if ($reenter) { $reenter = false; $manager->tryAcquire('nested'); }
             return 0;
         });
         $caught = false;
