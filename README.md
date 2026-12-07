@@ -100,4 +100,6 @@ composer test:pest       # same contract scenarios through Pest
 composer analyse
 ```
 
-The initial local verification uses PHP 8.4.24 and the standalone runner. Pest, PHPStan, coverage, mutation and PHP 8.5 verification are separate gates; see `docs/verification.md`.
+The current verified CI passes Linux/Windows × PHP 8.4/8.5, 42 Pest contracts (323 assertions), maximum-level PHPStan, eight POSIX fork checks and the independent 100,000-operation model. The Linux quality audit requires at least 90% statement coverage and strict mutation score, including all generated mutants in the denominator. The latest result is 182/187 covered statements (97.33%) and 229/251 detected mutants (91.24%). See [verification](docs/verification.md), [compatibility CI](https://github.com/componenta/lock/actions/runs/47895028785) and [quality CI](https://github.com/componenta/lock/actions/runs/47895028696).
+
+The [Redis lease adapter](https://github.com/componenta/lock-redis) is independently verified against the reviewed core source. The staged file adapter remains a separate Composer module under `integration/file-lock`; it has its own coverage and mutation denominators.
