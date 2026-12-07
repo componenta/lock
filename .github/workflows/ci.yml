@@ -1,0 +1,71 @@
+name: Lock core and file adapter
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Install core dependencies
+        id: core
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist
+      - name: Core portable contracts and model
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        run: |
+          composer test
+          php tests/fencing-model.php
+      - name: Core Pest contracts
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        run: composer test:pest -- --fail-on-empty-test-suite
+      - name: Core static analysis
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        run: composer analyse
+      - name: Core fork isolation
+        if: ${{ !cancelled() && steps.core.outcome == 'success' && runner.os == 'Linux' }}
+        run: php tests/fork.php
+      - name: Install reviewed file adapter dependencies
+        id: file
+        if: ${{ !cancelled() }}
+        working-directory: integration/file-lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer validate --strict
+          php tools/development.php
+          COMPOSER=composer.dev.json composer install --no-interaction --prefer-dist
+          COMPOSER=composer.dev.json composer show componenta/file-lock
+          COMPOSER=composer.dev.json composer show componenta/clock
+      - name: File adapter portable contracts
+        if: ${{ !cancelled() && steps.file.outcome == 'success' }}
+        working-directory: integration/file-lock
+        shell: bash
+        run: COMPOSER=composer.dev.json composer test
+      - name: File adapter Pest contracts
+        if: ${{ !cancelled() && steps.file.outcome == 'success' }}
+        working-directory: integration/file-lock
+        shell: bash
+        run: COMPOSER=composer.dev.json composer test:pest -- --fail-on-empty-test-suite
+      - name: File adapter static analysis
+        if: ${{ !cancelled() && steps.file.outcome == 'success' }}
+        working-directory: integration/file-lock
+        shell: bash
+        run: COMPOSER=composer.dev.json composer analyse
+      - name: File adapter fork and stress regressions
+        if: ${{ !cancelled() && steps.file.outcome == 'success' && runner.os == 'Linux' }}
+        working-directory: integration/file-lock
+        run: php tests/fork.php
