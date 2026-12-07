@@ -9,7 +9,13 @@ return [
     'manager accepts ordinary data-prefixed directories and rejects non-directories' => static function (Closure $same, string $directory): void {
         $valid = $directory . DIRECTORY_SEPARATOR . 'database';
         mkdir($valid, 0700);
-        $same(realpath($valid), (new FileLockManager($valid))->directory);
+        $cwd = getcwd();
+        chdir($directory);
+        try {
+            $same(realpath($valid), (new FileLockManager('database'))->directory);
+        } finally {
+            chdir($cwd);
+        }
         $file = $directory . DIRECTORY_SEPARATOR . 'regular';
         file_put_contents($file, 'data');
         foreach ([$file, $directory . DIRECTORY_SEPARATOR . 'missing'] as $invalid) {

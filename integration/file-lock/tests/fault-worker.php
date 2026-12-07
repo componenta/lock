@@ -51,14 +51,14 @@ namespace {
         $GLOBALS['failUnlock'] = true;
         try {
             $manager->tryAcquire('fault');
-        } catch (IndeterminateLockException $error) {
-            if (!$error->getPrevious() instanceof FileLockCleanupException) {
-                throw new RuntimeException('Lost composite native failure.', previous: $error);
+        } catch (LockException $error) {
+            if ($error::class !== IndeterminateLockException::class || !$error->getPrevious() instanceof FileLockCleanupException) {
+                throw new RuntimeException('Expected an indeterminate acquisition with the original composite native failure.', previous: $error);
             }
             echo 'indeterminate acquisition';
             exit(0);
         }
-        throw new RuntimeException('Uncertain cleanup was not propagated.');
+        throw new RuntimeException('Expected an indeterminate acquisition, but no error was raised.');
     }
     $handle = $manager->tryAcquire('fault');
     if ($handle === null) {

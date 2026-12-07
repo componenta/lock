@@ -176,6 +176,8 @@ class Audit:
                        percent=100 * hit / total, processReports=len(reports))
         (dest / "merged.json").write_text(json.dumps(dict(summary=summary, files=rows), indent=2))
         print("QUALITY COVERAGE " + json.dumps(summary, sort_keys=True), flush=True)
+        if 100 * hit < 90 * total:
+            raise SystemExit("Merged PHP statement coverage is below 90%.")
 
     def records(self):
         doc = json.loads((self.project / ".mutation/generated.json").read_text())
@@ -236,6 +238,10 @@ class Audit:
                        strictScore=100 * counts["killed"] / len(results))
         (dest / "results.json").write_text(json.dumps(dict(summary=summary, results=results), indent=2))
         print("QUALITY MUTATION " + json.dumps(summary, sort_keys=True), flush=True)
+        if counts["execution-error"] or counts["timeout"] or counts["invalid"]:
+            raise SystemExit("Mutation diagnostics include unclassified failures, invalid mutants or timeouts.")
+        if 100 * counts["killed"] < 90 * len(results):
+            raise SystemExit("Strict PHP mutation score is below 90%.")
 
 
 def main():

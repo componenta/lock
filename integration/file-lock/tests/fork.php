@@ -115,7 +115,11 @@ withDirectory(static function (string $directory): void {
     mkdir($nested, 0700);
     $manager = new FileLockManager($nested);
     same($nested, $manager->directory);
-    $handle = $manager->tryAcquire('key');
+    try {
+        $handle = $manager->tryAcquire('key');
+    } catch (LockException $error) {
+        throw new RuntimeException('Expected acquisition in the valid literal POSIX backslash directory.', previous: $error);
+    }
     $path = $nested . '/componenta-lock-v1-' . hash('sha256', 'key') . '.lock';
     try {
         same(true, $handle !== null && $handle->isHeld());
