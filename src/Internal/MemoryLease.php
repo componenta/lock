@@ -9,7 +9,7 @@ use Componenta\Lock\LeaseInterface;
 use Componenta\Lock\LockMode;
 
 /** @internal */
-final class MemoryLease extends MemoryLock implements LeaseInterface
+class MemoryLease extends MemoryLock implements LeaseInterface
 {
     /**
      * @param Closure(): bool $held
@@ -26,7 +26,7 @@ final class MemoryLease extends MemoryLock implements LeaseInterface
         parent::__construct($key, $mode, $held, $release);
     }
 
-    public function renew(int $ttlMilliseconds): bool
+    final public function renew(int $ttlMilliseconds): bool
     {
         return ($this->renew)($ttlMilliseconds);
     }

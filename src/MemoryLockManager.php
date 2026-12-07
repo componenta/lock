@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Lock;
 
 use Closure;
+use Componenta\Lock\Internal\MemoryFencedLease;
 use Componenta\Lock\Internal\MemoryLease;
 use Componenta\Lock\Internal\MemoryLock;
 use InvalidArgumentException;
@@ -12,12 +13,13 @@ use LogicException;
 use stdClass;
 use Throwable;
 
-/** Process-local, non-reentrant reference implementation of both capabilities. */
-final class MemoryLockManager implements LockManagerInterface, LeaseManagerInterface
+/** Process-local, non-reentrant reference implementation of all three acquisition capabilities. */
+final class MemoryLockManager implements LockManagerInterface, LeaseManagerInterface, FencedLeaseManagerInterface
 {
     /** @var array<string, array<int, array{token: object, mode: LockMode, started: int, ttl: ?int}>> */
     private array $owners = [];
     private int $count = 0;
+    private int $lastFencingToken = 0;
     private ?int $lastTick = null;
     private bool $busy = false;
     private readonly int $pid;
@@ -70,6 +72,25 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
             return new MemoryLease(
                 $key,
                 $mode,
+                fn (): bool => $this->access($key, $owner, false),
+                fn (): bool => $this->access($key, $owner, true),
+                fn (int $milliseconds): bool => $this->access($key, $owner, false, self::ttl($milliseconds)),
+            );
+        });
+    }
+
+    public function tryAcquireFencedLease(string $key, int $ttlMilliseconds): ?FencedLeaseInterface
+    {
+        self::validateKey($key);
+        $ttl = self::ttl($ttlMilliseconds);
+        return $this->run(function () use ($key, $ttl): ?FencedLeaseInterface {
+            $owner = $this->claim($key, LockMode::Exclusive, $ttl, fenced: true);
+            if ($owner === null) {
+                return null;
+            }
+            return new MemoryFencedLease(
+                $key,
+                $this->lastFencingToken,
                 fn (): bool => $this->access($key, $owner, false),
                 fn (): bool => $this->access($key, $owner, true),
                 fn (int $milliseconds): bool => $this->access($key, $owner, false, self::ttl($milliseconds)),
@@ -136,7 +157,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
         return $this->lastTick = $now;
     }
 
-    private function claim(string $key, LockMode $mode, ?int $ttl): ?object
+    private function claim(string $key, LockMode $mode, ?int $ttl, bool $fenced = false): ?object
     {
         $now = $this->sample();
         $slot = 'k:' . $key;
@@ -151,6 +172,12 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
             if ($this->count >= $this->maxOwners) {
                 throw new CapacityException('Memory lock owner capacity exhausted.');
             }
+        }
+        if ($fenced) {
+            if ($this->lastFencingToken === PHP_INT_MAX) {
+                throw new FencingTokenExhaustedException('Memory fencing token sequence exhausted.');
+            }
+            ++$this->lastFencingToken;
         }
         $owner = new stdClass();
         $this->owners[$slot][spl_object_id($owner)] = ['token' => $owner, 'mode' => $mode, 'started' => $now, 'ttl' => $ttl];

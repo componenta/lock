@@ -60,6 +60,16 @@ final readonly class LockWaiter
     }
 
     /**
+     * Wait for an exclusive fenced lease, with the original TTL on every attempt.
+     * @throws InvalidArgumentException Invalid arguments.
+     * @throws LockException Operational failure.
+     */
+    public function acquireFencedLeaseWithin(FencedLeaseManagerInterface $manager, string $key, int $ttlMilliseconds, int $waitMilliseconds): ?FencedLeaseInterface
+    {
+        return $this->wait(static fn (): ?FencedLeaseInterface => $manager->tryAcquireFencedLease($key, $ttlMilliseconds), $waitMilliseconds);
+    }
+
+    /**
      * @template T of LockInterface
      * @param Closure(): ?T $attempt
      * @return ?T

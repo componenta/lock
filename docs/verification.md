@@ -20,3 +20,15 @@ No coverage percentage, mutation score, distributed concurrency verification or 
 - `find src tests -name '*.php' -print0 | xargs -0 -n1 php -l`: syntax checks passed.
 
 PHP 8.4.24 NTS, 64-bit Linux. Composer/Pest/PHPStan, PHP 8.5, coverage and mutation execution remain unverified. No distributed backend was tested.
+
+## Fenced leases
+
+- Re-ran the previous baseline: 22 contract scenarios and seven fork checks passed.
+- Observed two new RED/GREEN slices using the standalone runner: fenced acquisition (missing manager capability) and fenced waiting (missing public method). Five further fencing contract scenarios passed.
+- `php tests/run.php`: 29 cases, zero failures.
+- `php tests/fork.php`: eight checks passed, including fork during fenced acquisition.
+- `php tests/fencing-model.php`: 100,000 operations across 100 fixed seeds, 163,793 public-result comparisons, 1,218 fenced grants, zero mismatches against an independent absolute-expiry model.
+- A separate white-box diagnostic seeded the private sequence at `PHP_INT_MAX - 1`: the last token was granted, subsequent fenced acquisition failed with `FencingTokenExhaustedException`, and ordinary acquisition remained operational. This is not a public-contract test or a supported initialization mechanism.
+- Syntax checks passed for all source and test PHP files.
+
+PHP 8.4.24 NTS, 64-bit Linux. Pest, PHPStan, coverage, mutation and PHP 8.5 remain unverified. No distributed backend or external protected resource was exercised.

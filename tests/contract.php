@@ -180,4 +180,5 @@ return [
         $same(null, $second->tryAcquire('same'));
     },
     ...require __DIR__ . '/wait-contract.php',
+    ...require __DIR__ . '/fencing-contract.php',
 ];

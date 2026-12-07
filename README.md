@@ -42,10 +42,12 @@ if ($lease !== null) {
 | `LeaseManagerInterface` | Immediate acquisition with a positive TTL. |
 | `LockInterface` | Read-only key and mode, ownership snapshot, explicit release. |
 | `LeaseInterface` | Lock plus conditional TTL renewal. |
+| `FencedLeaseManagerInterface` | Immediate acquisition of an exclusive lease with an ordering token. |
+| `FencedLeaseInterface` | Lease with an immutable positive `fencingToken`. |
 | `LockMode` | Shared or exclusive; neither interface assumes reentrancy or upgrade. |
-| `LockWaiter` | Bounded polling for either manager contract; no ownership state. |
+| `LockWaiter` | Bounded polling for all three manager contracts; no ownership state. |
 
-Both manager interfaces support both modes. Within the same coordination domain, shared owners coexist; an exclusive owner excludes every other owner for its key. Keys are exact byte strings of 1–512 bytes without ASCII control characters, not paths or normalized identifiers. Namespace tenant and resource identities at the application boundary.
+The ordinary lock and unfenced lease managers support both modes; fenced leases are exclusive. Within the same coordination domain, shared owners coexist; an exclusive owner excludes every other owner for its key. Keys are exact byte strings of 1–512 bytes without ASCII control characters, not paths or normalized identifiers. Namespace tenant and resource identities at the application boundary.
 
 `tryAcquire*` returns `null` only for confirmed contention; it does not wait for contention to resolve. Backend I/O can still take time. Invalid input throws `InvalidArgumentException`. Operational failures throw `LockException`; a backend that cannot establish whether a mutation took effect must throw `IndeterminateLockException`, not return `null` or `false`. Reconcile uncertain outcomes according to the adapter's contract; do not blindly repeat acquisition.
 
@@ -53,7 +55,7 @@ Both manager interfaces support both modes. Within the same coordination domain,
 
 ## Memory adapter
 
-Only callers using the same live `MemoryLockManager` instance in the same process coordinate. Both lock types share its namespace. It rejects use after `fork`, overlapping/reentrant operations and cloning or serialization of the manager and handles. Use a fresh manager after a fork. Explicitly release ordinary locks; dropping a handle does not release it. Dropped leases expire normally. No automatic renewal, owner transfer, fairness, built-in waiting, lock upgrading or cross-process synchronization. Forking or re-entering the manager from arbitrary asynchronous signal handlers during its execution is outside the supported model. A fork inside an injected clock is checked before its sample can affect state.
+Only callers using the same live `MemoryLockManager` instance in the same process coordinate. All three acquisition capabilities share its namespace. It rejects use after `fork`, overlapping/reentrant operations and cloning or serialization of the manager and handles. Use a fresh manager after a fork. Explicitly release ordinary locks; dropping a handle does not release it. Dropped leases expire normally. No automatic renewal, owner transfer, fairness, built-in waiting, lock upgrading or cross-process synchronization. Forking or re-entering the manager from arbitrary asynchronous signal handlers during its execution is outside the supported model. A fork inside an injected clock is checked before its sample can affect state.
 
 The default clock is `hrtime(true)`. The optional `nowNanoseconds` closure must return a nonnegative, nondecreasing integer nanosecond reading; invalid readings or thrown exceptions fail closed. Acquisition samples it even for ordinary locks to account for existing leases; releasing an ordinary lock does not require the clock. The TTL range is `1..intdiv(PHP_INT_MAX, 1_000_000)` milliseconds. Elapsed-time subtraction avoids deadline addition overflow.
 
@@ -67,21 +69,29 @@ use Componenta\Lock\LockWaiter;
 $waiter = new LockWaiter(pollIntervalMilliseconds: 10);
 $lock = $waiter->acquireWithin($locks, 'order:42', waitMilliseconds: 200);
 $lease = $waiter->acquireLeaseWithin($locks, 'job:42', ttlMilliseconds: 5_000, waitMilliseconds: 200);
+$fenced = $waiter->acquireFencedLeaseWithin($locks, 'payment:42', ttlMilliseconds: 5_000, waitMilliseconds: 200);
 ```
 
 The waiter composes with any corresponding manager. It does not own, renew or release acquired handles. A zero budget performs one immediate attempt without consulting the waiter's clock or sleeper. A positive budget starts with an immediate attempt after sampling a monotonic clock. Only confirmed contention (`null`) is polled; every manager exception propagates unchanged. The deadline is inclusive: after observing expiry, no new attempt starts. A started attempt may complete after the deadline and a successful result is returned to the caller without further timing calls. The budget limits waiting/retry decisions, not blocking I/O, scheduling delays or the duration of a critical section. `null` means no acquisition after contention within this policy. The lease TTL is unchanged by waiting.
 
 The polling interval is positive and defaults to 10 milliseconds. Sleep is capped by the remaining budget and resumed after early wakeups before the next polling attempt. Wait durations and intervals must fit integer nanoseconds on 64-bit PHP. Elapsed-time subtraction avoids addition overflow. The native defaults are `hrtime(true)` and `time_nanosleep()`. For custom timing closures, the clock must provide nonnegative, nondecreasing integer nanoseconds and eventually advance during waiting. Injected clock/sleep failures become `LockException`. Native polling blocks the calling thread; use a cooperative sleeper for an event loop if needed. No fairness, asynchronous cancellation or hard real-time deadline is promised.
 
+## Fencing tokens
+
+`tryAcquireFencedLease()` returns an exclusive lease with a positive, immutable integer token. Tokens strictly increase in grant order for the same key and coordination domain; gaps are allowed. Renewal never changes the token. The memory manager uses one sequence across all fenced keys for its own lifetime, and refuses further fenced acquisitions on exhaustion instead of wrapping. Its sequence is not durable or shared between manager instances.
+
+Fencing is effective only if the protected resource atomically rejects older tokens and applies the requested effect. It does not prove that the lease is still held. See [the fencing contract and integration requirements](docs/fencing.md).
+
 ## Integration boundaries
 
-This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File, Redis and database adapters belong in separate packages. Waiting remains a policy separate from the manager contracts. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter does not provide fencing tokens. No distributed safety or exactly-once effect is claimed.
+This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File, Redis and database adapters belong in separate packages. Waiting remains a policy separate from the manager contracts. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter provides fencing only within its own lifetime and is not suitable for durable or cross-process fencing. No distributed safety or exactly-once effect is claimed.
 
 ## Development
 
 ```sh
 php tests/run.php        # standalone contract scenarios; no vendor directory needed
 php tests/fork.php       # optional pcntl process-isolation check
+php tests/fencing-model.php # deterministic mixed-acquisition model
 composer install
 composer test:pest       # same contract scenarios through Pest
 composer analyse

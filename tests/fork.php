@@ -36,6 +36,7 @@ echo "PASS inherited ownership is rejected and parent ownership is unchanged\n";
 $operations = [
     'ordinary acquisition' => static fn ($m, $l): bool => $m->tryAcquire('new') !== null,
     'lease acquisition' => static fn ($m, $l): bool => $m->tryAcquireLease('new', 100) !== null,
+    'fenced lease acquisition' => static fn ($m, $l): bool => $m->tryAcquireFencedLease('new', 100) !== null,
     'ownership inspection' => static fn ($m, $l): bool => $l->isHeld(),
     'lease renewal' => static fn ($m, $l): bool => $l->renew(100),
     'lease release' => static fn ($m, $l): bool => $l->release(),
