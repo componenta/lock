@@ -9,3 +9,14 @@ Observed native-runner RED/GREEN slices: exclusive ownership, shared ownership a
 - `find src tests -name '*.php' -print0 | xargs -0 -n1 php -l`: syntax checks passed.
 
 No coverage percentage, mutation score, distributed concurrency verification or release-readiness certification is claimed.
+
+## Follow-up audit and bounded polling
+
+- Re-ran the original 12 contract scenarios and process isolation check at the initial commit.
+- Compared 500,000 deterministic seeded operations against a separate absolute-deadline ownership model: 504,856 public-result comparisons, zero mismatches. This diagnostic was run locally, not registered in the Pest suite.
+- Reproduced a fork during a clock callback returning an inherited-manager acquisition result in the child. After the fix, seven process-isolation cases passed, including six operations interrupted by a fork inside the clock callback.
+- `php tests/run.php`: 22 cases, zero failures, including ten waiting-policy scenarios. Observed native-runner failing behavior then success for immediate acquisition and polling until a lease expires. Remaining waiting cases are follow-up contract checks, not claimed as historical REDs.
+- `php tests/fork.php`: seven checks passed.
+- `find src tests -name '*.php' -print0 | xargs -0 -n1 php -l`: syntax checks passed.
+
+PHP 8.4.24 NTS, 64-bit Linux. Composer/Pest/PHPStan, PHP 8.5, coverage and mutation execution remain unverified. No distributed backend was tested.

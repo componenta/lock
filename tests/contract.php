@@ -179,4 +179,5 @@ return [
         $same(true, $b->isHeld());
         $same(null, $second->tryAcquire('same'));
     },
+    ...require __DIR__ . '/wait-contract.php',
 ];

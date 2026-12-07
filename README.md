@@ -43,6 +43,7 @@ if ($lease !== null) {
 | `LockInterface` | Read-only key and mode, ownership snapshot, explicit release. |
 | `LeaseInterface` | Lock plus conditional TTL renewal. |
 | `LockMode` | Shared or exclusive; neither interface assumes reentrancy or upgrade. |
+| `LockWaiter` | Bounded polling for either manager contract; no ownership state. |
 
 Both manager interfaces support both modes. Within the same coordination domain, shared owners coexist; an exclusive owner excludes every other owner for its key. Keys are exact byte strings of 1–512 bytes without ASCII control characters, not paths or normalized identifiers. Namespace tenant and resource identities at the application boundary.
 
@@ -52,15 +53,29 @@ Both manager interfaces support both modes. Within the same coordination domain,
 
 ## Memory adapter
 
-Only callers using the same live `MemoryLockManager` instance in the same process coordinate. Both lock types share its namespace. It rejects use after `fork`, overlapping/reentrant operations and cloning or serialization of the manager and handles. Use a fresh manager after a fork. Explicitly release ordinary locks; dropping a handle does not release it. Dropped leases expire normally. No automatic renewal, owner transfer, fairness, waiting, lock upgrading or cross-process synchronization.
+Only callers using the same live `MemoryLockManager` instance in the same process coordinate. Both lock types share its namespace. It rejects use after `fork`, overlapping/reentrant operations and cloning or serialization of the manager and handles. Use a fresh manager after a fork. Explicitly release ordinary locks; dropping a handle does not release it. Dropped leases expire normally. No automatic renewal, owner transfer, fairness, built-in waiting, lock upgrading or cross-process synchronization. Forking or re-entering the manager from arbitrary asynchronous signal handlers during its execution is outside the supported model. A fork inside an injected clock is checked before its sample can affect state.
 
 The default clock is `hrtime(true)`. The optional `nowNanoseconds` closure must return a nonnegative, nondecreasing integer nanosecond reading; invalid readings or thrown exceptions fail closed. Acquisition samples it even for ordinary locks to account for existing leases; releasing an ordinary lock does not require the clock. The TTL range is `1..intdiv(PHP_INT_MAX, 1_000_000)` milliseconds. Elapsed-time subtraction avoids deadline addition overflow.
 
 `maxOwners` bounds retained records (default 10,000). Expired records are removed on access/acquisition of their key, on explicit `pruneExpired()`, or by a full sweep before capacity failure. Capacity exhaustion raises `CapacityException`; it is not contention. Key pruning is linear in owners of that key; a full sweep is linear in retained records. Live handles retain their manager; callers remain responsible for their lifetimes.
 
+## Bounded waiting
+
+```php
+use Componenta\Lock\LockWaiter;
+
+$waiter = new LockWaiter(pollIntervalMilliseconds: 10);
+$lock = $waiter->acquireWithin($locks, 'order:42', waitMilliseconds: 200);
+$lease = $waiter->acquireLeaseWithin($locks, 'job:42', ttlMilliseconds: 5_000, waitMilliseconds: 200);
+```
+
+The waiter composes with any corresponding manager. It does not own, renew or release acquired handles. A zero budget performs one immediate attempt without consulting the waiter's clock or sleeper. A positive budget starts with an immediate attempt after sampling a monotonic clock. Only confirmed contention (`null`) is polled; every manager exception propagates unchanged. The deadline is inclusive: after observing expiry, no new attempt starts. A started attempt may complete after the deadline and a successful result is returned to the caller without further timing calls. The budget limits waiting/retry decisions, not blocking I/O, scheduling delays or the duration of a critical section. `null` means no acquisition after contention within this policy. The lease TTL is unchanged by waiting.
+
+The polling interval is positive and defaults to 10 milliseconds. Sleep is capped by the remaining budget and resumed after early wakeups before the next polling attempt. Wait durations and intervals must fit integer nanoseconds on 64-bit PHP. Elapsed-time subtraction avoids addition overflow. The native defaults are `hrtime(true)` and `time_nanosleep()`. For custom timing closures, the clock must provide nonnegative, nondecreasing integer nanoseconds and eventually advance during waiting. Injected clock/sleep failures become `LockException`. Native polling blocks the calling thread; use a cooperative sleeper for an event loop if needed. No fairness, asynchronous cancellation or hard real-time deadline is promised.
+
 ## Integration boundaries
 
-This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File, Redis and database adapters belong in separate packages, as do waiting policies. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter does not provide fencing tokens. No distributed safety or exactly-once effect is claimed.
+This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File, Redis and database adapters belong in separate packages. Waiting remains a policy separate from the manager contracts. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter does not provide fencing tokens. No distributed safety or exactly-once effect is claimed.
 
 ## Development
 
