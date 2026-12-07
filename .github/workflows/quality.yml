@@ -1,0 +1,49 @@
+name: Core and file adapter quality audit
+on:
+  push:
+    paths: ['src/**', 'tests/**', 'integration/file-lock/**', 'tools/**', 'composer.json', 'infection.json5.dist', '.github/workflows/quality.yml']
+  pull_request:
+    paths: ['src/**', 'tests/**', 'integration/file-lock/**', 'tools/**', 'composer.json', 'infection.json5.dist', '.github/workflows/quality.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [core, file]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pcntl
+          tools: composer:v2
+          coverage: xdebug
+      - name: Install reviewed dependencies
+        id: dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.module }}" = core ]; then
+            composer install --no-interaction --prefer-dist
+          else
+            cd integration/file-lock
+            php tools/development.php
+            COMPOSER=composer.dev.json composer install --no-interaction --prefer-dist
+          fi
+      - name: Measure PHP line coverage with process hits
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: python3 tools/quality-audit.py ${{ matrix.module }} coverage
+      - name: Generate and evaluate physical PHP mutants
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: python3 tools/quality-audit.py ${{ matrix.module }} mutation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-${{ matrix.module }}
+          path: .quality/${{ matrix.module }}/
+          include-hidden-files: true
