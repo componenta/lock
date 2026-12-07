@@ -86,6 +86,8 @@ Fencing is effective only if the protected resource atomically rejects older tok
 
 This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File, Redis and database adapters belong in separate packages. Waiting remains a policy separate from the manager contracts. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter provides fencing only within its own lifetime and is not suitable for durable or cross-process fencing. No distributed safety or exactly-once effect is claimed.
 
+The [file adapter](integration/file-lock/README.md) is staged as a separate Composer module, without adding any dependency to the Lock core. It implements ordinary keyed local file locks only.
+
 ## Development
 
 ```sh

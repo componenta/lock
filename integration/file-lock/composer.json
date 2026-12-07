@@ -1,0 +1,33 @@
+{
+    "name": "componenta/lock-file",
+    "description": "Keyed file-lock adapter for Componenta Lock",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "componenta/file-lock": "^1.0",
+        "componenta/lock": "^1.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.0",
+        "phpstan/phpstan": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Componenta\\Lock\\File\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": "@php tests/run.php",
+        "test:pest": "@php vendor/bin/pest",
+        "test:fork": "@php tests/fork.php",
+        "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress",
+        "check": ["@test", "@test:pest", "@analyse"]
+    }
+}

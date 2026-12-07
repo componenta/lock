@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Lock\File\FileLockManager;
+use Componenta\Lock\LockException;
+
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/support.php';
+if (!function_exists('pcntl_fork') || !function_exists('pcntl_waitpid')) {
+    fwrite(STDERR, "SKIP: pcntl unavailable\n");
+    exit(77);
+}
+withDirectory(static function (string $directory): void {
+    $manager = new FileLockManager($directory);
+    $handle = $manager->tryAcquire('key');
+    $pid = pcntl_fork();
+    if ($pid === -1) {
+        throw new RuntimeException('Cannot fork.');
+    }
+    if ($pid === 0) {
+        foreach ([$handle->isHeld(...), $handle->release(...)] as $operation) {
+            try {
+                $operation();
+                exit(1);
+            } catch (LockException) {
+            }
+        }
+        // Child has inherited the parent's descriptor but must not unlock it.
+        exit((new FileLockManager($directory))->tryAcquire('key') === null ? 0 : 1);
+    }
+    if (pcntl_waitpid($pid, $status) !== $pid || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0 || !$handle->isHeld()) {
+        throw new RuntimeException('Fork isolation failed.');
+    }
+    same(null, $manager->tryAcquire('key'));
+    same(true, $handle->release());
+    same(true, $manager->tryAcquire('key')->release());
+});
+echo "PASS inherited ownership rejected; parent lock survives child exit\n";
+withDirectory(static function (string $directory): void {
+    same('indeterminate acquisition', child([__DIR__ . '/fault-worker.php', $directory, 'cleanup']));
+});
+echo "PASS failed acquisition cleanup is indeterminate\n";
+withDirectory(static function (string $directory): void {
+    $path = $directory . '/counter';
+    file_put_contents($path, '0');
+    $children = [];
+    try {
+        for ($i = 0; $i < 6; ++$i) {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                throw new RuntimeException('Cannot start stress worker.');
+            }
+            if ($pid === 0) {
+                try {
+                    $manager = new FileLockManager($directory);
+                    $waiter = new \Componenta\Lock\LockWaiter(1);
+                    for ($step = 0; $step < 100; ++$step) {
+                        $handle = $waiter->acquireWithin($manager, 'counter', 5_000);
+                        if ($handle === null) {
+                            throw new RuntimeException('Stress acquisition timed out.');
+                        }
+                        try {
+                            $value = file_get_contents($path);
+                            if ($value === false || !ctype_digit($value)) {
+                                throw new RuntimeException('Invalid counter.');
+                            }
+                            usleep(100);
+                            if (file_put_contents($path, (string) ((int) $value + 1)) === false) {
+                                throw new RuntimeException('Cannot write counter.');
+                            }
+                        } finally {
+                            same(true, $handle->release());
+                        }
+                    }
+                    exit(0);
+                } catch (Throwable $error) {
+                    fwrite(STDERR, "$error\n");
+                    exit(1);
+                }
+            }
+            $children[] = $pid;
+        }
+    } finally {
+        $failed = false;
+        foreach ($children as $pid) {
+            if (pcntl_waitpid($pid, $status) !== $pid || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
+                $failed = true;
+            }
+        }
+        if ($failed) {
+            throw new RuntimeException('A stress worker failed.');
+        }
+    }
+    same('600', file_get_contents($path));
+});
+echo "PASS six concurrent workers committed 600 increments without loss\n";
