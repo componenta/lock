@@ -59,7 +59,7 @@ Only callers using the same live `MemoryLockManager` instance in the same proces
 
 The default clock is `hrtime(true)`. The optional `nowNanoseconds` closure must return a nonnegative, nondecreasing integer nanosecond reading; invalid readings or thrown exceptions fail closed. Acquisition samples it even for ordinary locks to account for existing leases; releasing an ordinary lock does not require the clock. The TTL range is `1..intdiv(PHP_INT_MAX, 1_000_000)` milliseconds. Elapsed-time subtraction avoids deadline addition overflow.
 
-`maxOwners` bounds retained records (default 10,000). Expired records are removed on access/acquisition of their key, on explicit `pruneExpired()`, or by a full sweep before capacity failure. Capacity exhaustion raises `CapacityException`; it is not contention. Key pruning is linear in owners of that key; a full sweep is linear in retained records. Live handles retain their manager; callers remain responsible for their lifetimes.
+`maxOwners` bounds retained records (default 10,000). Expired records are removed on access/acquisition of their key, on explicit `pruneExpired()`, or by a full sweep before capacity failure. Capacity exhaustion raises `CapacityException`; it is not contention. A per-key conservative expiry bound avoids scanning owners until some lease could expire. Between expiry bounds and away from capacity reclamation, conflict detection and acquisition do not iterate over existing owners; a due key is still scanned linearly. A full sweep visits keys with indexed expiry bounds and scans only due keys. Index storage is bounded by the number of retained keys. Live handles retain their manager; callers remain responsible for their lifetimes.
 
 ## Bounded waiting
 
@@ -92,6 +92,7 @@ This package does not replace `componenta/file-lock` (native file synchronizatio
 php tests/run.php        # standalone contract scenarios; no vendor directory needed
 php tests/fork.php       # optional pcntl process-isolation check
 php tests/fencing-model.php # deterministic mixed-acquisition model
+php tools/benchmark-shared.php 3000 3 # shared-owner microbenchmark
 composer install
 composer test:pest       # same contract scenarios through Pest
 composer analyse

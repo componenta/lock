@@ -181,4 +181,5 @@ return [
     },
     ...require __DIR__ . '/wait-contract.php',
     ...require __DIR__ . '/fencing-contract.php',
+    ...require __DIR__ . '/expiry-contract.php',
 ];

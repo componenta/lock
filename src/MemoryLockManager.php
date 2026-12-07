@@ -18,6 +18,8 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
 {
     /** @var array<string, array<int, array{token: object, mode: LockMode, started: int, ttl: ?int}>> */
     private array $owners = [];
+    /** @var array<string, int> Conservative lower bound on each key's next representable expiry. */
+    private array $nextExpiry = [];
     private int $count = 0;
     private int $lastFencingToken = 0;
     private ?int $lastTick = null;
@@ -162,10 +164,10 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
         $now = $this->sample();
         $slot = 'k:' . $key;
         $this->pruneKey($slot, $now);
-        foreach ($this->owners[$slot] ?? [] as $entry) {
-            if ($mode === LockMode::Exclusive || $entry['mode'] === LockMode::Exclusive) {
-                return null;
-            }
+        // All existing owners of a key have the same mode; an exclusive owner is alone.
+        $first = array_key_first($this->owners[$slot] ?? []);
+        if ($first !== null && ($mode === LockMode::Exclusive || $this->owners[$slot][$first]['mode'] === LockMode::Exclusive)) {
+            return null;
         }
         if ($this->count >= $this->maxOwners) {
             $this->sweep($now);
@@ -182,6 +184,9 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
         $owner = new stdClass();
         $this->owners[$slot][spl_object_id($owner)] = ['token' => $owner, 'mode' => $mode, 'started' => $now, 'ttl' => $ttl];
         ++$this->count;
+        if ($ttl !== null) {
+            $this->recordExpiry($slot, $now, $ttl);
+        }
         return $owner;
     }
 
@@ -203,6 +208,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
                 if ($ttl !== null) {
                     $this->owners[$slot][$id]['started'] = $now;
                     $this->owners[$slot][$id]['ttl'] = $ttl;
+                    $this->recordExpiry($slot, $now, $ttl);
                 }
             }
             if ($release) {
@@ -217,15 +223,39 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
         unset($this->owners[$slot][$id]);
         --$this->count;
         if ($this->owners[$slot] === []) {
-            unset($this->owners[$slot]);
+            unset($this->owners[$slot], $this->nextExpiry[$slot]);
+        }
+    }
+
+    private function recordExpiry(string $slot, int $started, int $ttl): void
+    {
+        // Deadlines beyond the integer clock range cannot become due. Avoid float conversion.
+        if ($ttl > PHP_INT_MAX - $started) {
+            return;
+        }
+        $expiry = $started + $ttl;
+        if (!isset($this->nextExpiry[$slot]) || $expiry < $this->nextExpiry[$slot]) {
+            $this->nextExpiry[$slot] = $expiry;
         }
     }
 
     private function pruneKey(string $slot, int $now): void
     {
+        $next = $this->nextExpiry[$slot] ?? null;
+        if ($next === null || $next > $now) {
+            return;
+        }
+        // Release and renewal can leave an earlier bound, never a later one.
+        // Rebuild it only when that bound becomes due.
+        unset($this->nextExpiry[$slot]);
         foreach ($this->owners[$slot] ?? [] as $id => $entry) {
-            if ($entry['ttl'] !== null && $now - $entry['started'] >= $entry['ttl']) {
+            if ($entry['ttl'] === null) {
+                continue;
+            }
+            if ($now - $entry['started'] >= $entry['ttl']) {
                 $this->remove($slot, $id);
+            } else {
+                $this->recordExpiry($slot, $entry['started'], $entry['ttl']);
             }
         }
     }
@@ -233,7 +263,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
     private function sweep(int $now): int
     {
         $before = $this->count;
-        foreach (array_keys($this->owners) as $slot) {
+        foreach (array_keys($this->nextExpiry) as $slot) {
             $this->pruneKey($slot, $now);
         }
         return $before - $this->count;

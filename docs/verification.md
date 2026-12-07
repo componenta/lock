@@ -32,3 +32,21 @@ PHP 8.4.24 NTS, 64-bit Linux. Composer/Pest/PHPStan, PHP 8.5, coverage and mutat
 - Syntax checks passed for all source and test PHP files.
 
 PHP 8.4.24 NTS, 64-bit Linux. Pest, PHPStan, coverage, mutation and PHP 8.5 remain unverified. No distributed backend or external protected resource was exercised.
+
+## Shared-owner acquisition audit
+
+The previous implementation scanned all owners of a key on every acquisition, even when no lease could have expired. The optimization adds a conservative earliest-expiry bound per retained key and checks the first live owner for mode compatibility. All live owners of one key have the same mode, and an exclusive owner is alone. A stale early bound after release or renewal can cause an extra scan, but cannot delay expiry. An expiry beyond the integer clock range is omitted rather than rounded. The public interfaces and ownership semantics are unchanged.
+
+- Five additional public contract cases cover renewal and release of the earliest lease, shortened TTL, expiry at and beyond `PHP_INT_MAX`, capacity reclamation and key reuse. All 34 cases pass on both the original and optimized implementation; this is a behavior-preserving refactor, not a claimed RED/GREEN feature cycle.
+- `php tests/fork.php`: eight checks passed.
+- `php tests/fencing-model.php`: 100,000 operations, 163,793 comparisons, 1,218 fenced grants, zero mismatches.
+- All PHP source, test and benchmark files pass `php -l`.
+
+Microbenchmark: `php tools/benchmark-shared.php 3000 3`, PHP 8.4.24 NTS, 64-bit Linux, one key, fixed injected monotonic clock, retained handles, no I/O, median of three runs. Values below are measured elapsed milliseconds, not a general latency guarantee.
+
+| Scenario | Original acquisition | Optimized acquisition |
+| --- | ---: | ---: |
+| 3,000 shared locks | 323.250 | 4.962 |
+| 3,000 shared leases | 380.246 | 6.641 |
+
+`php tools/benchmark-shared.php 10000 5` on the optimized version: 18.601 ms median for shared locks and 30.485 ms for shared leases. Expiration-heavy workloads can still require linear scans of due keys. No distributed backend, PHPStan, Pest, coverage, mutation testing or PHP 8.5 was executed in this audit.
