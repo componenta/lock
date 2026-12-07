@@ -42,7 +42,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
             throw new LockException('Cannot identify the current process.');
         }
         $this->pid = $pid;
-        $this->clock = $nowNanoseconds ?? static fn (): int|float|false => hrtime(true);
+        $this->clock = $nowNanoseconds ?? static fn () => hrtime(true);
     }
 
     public function tryAcquire(string $key, LockMode $mode = LockMode::Exclusive): ?LockInterface

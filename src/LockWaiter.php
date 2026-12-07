@@ -33,7 +33,7 @@ final readonly class LockWaiter
             throw new InvalidArgumentException('Polling interval must be positive.');
         }
         $this->pollNanoseconds = self::nanoseconds($pollIntervalMilliseconds);
-        $this->clock = $nowNanoseconds ?? static fn (): int|float|false => hrtime(true);
+        $this->clock = $nowNanoseconds ?? static fn () => hrtime(true);
         $this->sleep = $sleepNanoseconds ?? self::nativeSleep(...);
     }
 
