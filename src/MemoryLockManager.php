@@ -126,6 +126,10 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
         } catch (Throwable $e) {
             throw new LockException('Monotonic clock failed.', 0, $e);
         }
+        // An injected clock can fork after the operation's entry check.
+        if (getmypid() !== $this->pid) {
+            throw new LockException('Memory locks cannot be used after a fork.');
+        }
         if (!is_int($now) || $now < 0 || ($this->lastTick !== null && $now < $this->lastTick)) {
             throw new LockException('Invalid monotonic clock reading.');
         }
