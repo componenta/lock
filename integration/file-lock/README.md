@@ -36,7 +36,7 @@ if ($lock !== null) {
 
 ## Development
 
-The production manifest targets the future compatible stable 1.x dependency lines. No such releases or published adapter are claimed. Generate an explicit development root in this directory:
+Generate the integration fixture from this directory. It uses the current Lock checkout and resolves File Lock and Clock from Packagist.
 
 ```sh
 php tools/development.php
@@ -45,7 +45,7 @@ COMPOSER=composer.dev.json composer check
 COMPOSER=composer.dev.json composer test:fork  # POSIX with pcntl
 ```
 
-The development manifest uses the enclosing Lock checkout via a Composer path link, pins audited `file-lock` commit `585d6ec1b2d97f91aa090fcff8872dce2dbc1a80`, and uses the released Clock 2.0.0. It is a root-only fixture, not a released package. This exact dependency configuration passed the current cross-platform CI. A standalone checkout needs `COMPONENTA_LOCK_SRC` if the enclosing core directory is absent.
+The generated manifest links the enclosing Lock checkout. A standalone checkout needs `COMPONENTA_LOCK_SRC` if the enclosing core directory is absent.
 
 Without Composer, point `COMPONENTA_FILE_LOCK_SRC` to the actual `file-lock` source checkout (the adapter invokes only the native immediate acquisition path):
 
