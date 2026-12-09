@@ -3,7 +3,11 @@
 Framework-independent lock ownership and renewable lease contracts for PHP 8.4+.
 The included reference adapter is process-local and requires 64-bit PHP. No runtime Composer dependencies. [Русский обзор](README.ru.md).
 
-Development preview; no stable release is claimed.
+## Installation
+
+```sh
+composer require componenta/lock
+```
 
 ## Usage
 
