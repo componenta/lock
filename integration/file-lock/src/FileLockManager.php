@@ -12,7 +12,6 @@ use Componenta\Lock\LockManagerInterface;
 use Componenta\Lock\LockMode;
 use Componenta\Stdlib\Exception\FileLockCleanupException;
 use Componenta\Stdlib\FileLock;
-use Componenta\Stdlib\LockMode as NativeMode;
 use InvalidArgumentException;
 use Throwable;
 
@@ -52,10 +51,7 @@ final readonly class FileLockManager implements LockManagerInterface
             }
             $path = rtrim($this->directory, DIRECTORY_SEPARATOR === '\\' ? '/\\' : '/')
                 . DIRECTORY_SEPARATOR . 'componenta-lock-v1-' . hash('sha256', $key) . '.lock';
-            $guard = FileLock::tryAcquire($path, match ($mode) {
-                LockMode::Shared => NativeMode::Shared,
-                LockMode::Exclusive => NativeMode::Exclusive,
-            });
+            $guard = FileLock::tryAcquire($path, $mode);
         } catch (FileLockCleanupException $error) {
             throw new IndeterminateLockException('Cannot confirm file lock acquisition cleanup.', previous: $error);
         } catch (Throwable $error) {

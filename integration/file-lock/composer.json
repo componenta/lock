@@ -5,7 +5,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "componenta/file-lock": "^1.0",
+        "componenta/file-lock": "^2.0",
         "componenta/lock": "^1.0"
     },
     "require-dev": {

@@ -8,7 +8,6 @@ use Componenta\Lock\LockMode;
 use Componenta\Lock\LockException;
 use Componenta\Lock\LockWaiter;
 use Componenta\Stdlib\FileLock;
-use Componenta\Stdlib\LockMode as NativeMode;
 
 return [
     ...require __DIR__ . '/boundary-contract.php',
@@ -87,13 +86,13 @@ return [
             chdir($directory);
             $path = $directory . '/componenta-lock-v1-' . hash('sha256', 'key') . '.lock';
             file_put_contents($path, 'untouched');
-            $native = FileLock::tryAcquire($path, NativeMode::Exclusive);
+            $native = FileLock::tryAcquire($path, LockMode::Exclusive);
             $same(true, $native !== null);
             $same(null, $manager->tryAcquire('key'));
             $native->release();
             $handle = $manager->tryAcquire('key');
             $same(true, $handle !== null);
-            $same(null, FileLock::tryAcquire($path, NativeMode::Shared));
+            $same(null, FileLock::tryAcquire($path, LockMode::Shared));
             $same(true, $handle->release());
             $same('untouched', file_get_contents($path));
         } finally {

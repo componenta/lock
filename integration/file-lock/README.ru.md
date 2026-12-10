@@ -1,6 +1,6 @@
 # Componenta Lock — файловый адаптер
 
-Отдельный Composer-модуль `componenta/lock-file`, пока размещённый в `integration/file-lock` репозитория Lock. Реализует `LockManagerInterface` поверх существующего `componenta/file-lock` без дублирования реализации `flock()` и без изменений API исходного файлового пакета.
+Отдельный Composer-модуль `componenta/lock-file`, пока размещённый в `integration/file-lock` репозитория Lock. Реализует `LockManagerInterface` поверх существующего `componenta/file-lock` без дублирования реализации `flock()` и без преобразования режимов: используется только `Componenta\Lock\LockMode`. Требуется будущая несовместимая версия File Lock (предварительное ограничение `^2.0`); релиз не опубликован. CI использует зафиксированный исходный checkout.
 
 ```php
 use Componenta\Lock\File\FileLockManager;

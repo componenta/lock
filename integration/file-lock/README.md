@@ -1,6 +1,6 @@
 # Componenta Lock — file adapter
 
-Development integration package (`componenta/lock-file`) staged in the Lock repository until it is extracted. It implements `Componenta\Lock\LockManagerInterface` on top of the existing `componenta/file-lock` package; it does not duplicate its native locking or change its public API. The core Lock package does not depend on this adapter. [Русский обзор](README.ru.md).
+Development integration package (`componenta/lock-file`) staged in the Lock repository until it is extracted. It implements `Componenta\Lock\LockManagerInterface` on top of the existing `componenta/file-lock` package; it delegates native locking and passes the sole `Componenta\Lock\LockMode` enum directly, without a second mode contract. The staged adapter requires the next breaking File Lock API (provisional `^2.0`); no release has been created. The core Lock package does not depend on this adapter. [Русский обзор](README.ru.md).
 
 ## Usage
 
@@ -36,7 +36,7 @@ if ($lock !== null) {
 
 ## Development
 
-Generate the integration fixture from this directory. It uses the current Lock checkout and resolves File Lock and Clock from Packagist.
+Generate the integration fixture from this directory. It uses the current Lock checkout and the exact unified File Lock revision `d5953f583d26922b4d496f2a65ce2b27d81d7f2e`; Clock comes from the stable dependency. Set `COMPONENTA_FILE_LOCK_CHECKOUT` to that native source checkout, or place it at `.integration-native` in the Lock repository root. The generated fixture version labels are local Composer path metadata, not published versions.
 
 ```sh
 php tools/development.php
@@ -45,7 +45,7 @@ COMPOSER=composer.dev.json composer check
 COMPOSER=composer.dev.json composer test:fork  # POSIX with pcntl
 ```
 
-The generated manifest links the enclosing Lock checkout. A standalone checkout needs `COMPONENTA_LOCK_SRC` if the enclosing core directory is absent.
+The generated manifest links the enclosing Lock checkout and mirrors the unified native File Lock dependency. A standalone checkout needs `COMPONENTA_LOCK_SRC` if the enclosing core directory is absent.
 
 Without Composer, point `COMPONENTA_FILE_LOCK_SRC` to the actual `file-lock` source checkout (the adapter invokes only the native immediate acquisition path):
 

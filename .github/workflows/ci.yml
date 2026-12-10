@@ -38,6 +38,13 @@ jobs:
       - name: Core fork isolation
         if: ${{ !cancelled() && steps.core.outcome == 'success' && runner.os == 'Linux' }}
         run: php tests/fork.php
+      - name: Checkout the unified native File Lock
+        uses: actions/checkout@v4
+        with:
+          repository: componenta/file-lock
+          ref: d5953f583d26922b4d496f2a65ce2b27d81d7f2e
+          path: .integration-native
+          persist-credentials: false
       - name: Install reviewed file adapter dependencies
         id: file
         if: ${{ !cancelled() }}
@@ -46,8 +53,11 @@ jobs:
         run: |
           set -euo pipefail
           composer validate --strict
+          test "$(git -C ../../.integration-native rev-parse HEAD)" = "d5953f583d26922b4d496f2a65ce2b27d81d7f2e"
           php tools/development.php
           COMPOSER=composer.dev.json composer install --no-interaction --prefer-dist
+          cmp ../../.integration-native/src/FileLock.php vendor/componenta/file-lock/src/FileLock.php
+          test ! -f vendor/componenta/file-lock/src/LockMode.php
           COMPOSER=composer.dev.json composer show componenta/file-lock
           COMPOSER=composer.dev.json composer show componenta/clock
       - name: File adapter portable contracts
