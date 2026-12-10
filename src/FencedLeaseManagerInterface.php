@@ -8,7 +8,7 @@ interface FencedLeaseManagerInterface
 {
     /**
      * Acquire an exclusive lease with a positive TTL in milliseconds.
-     * Null means confirmed contention only. Key rules match LeaseManagerInterface.
+     * Null means confirmed contention only. Keys follow LockKey::validate().
      * For the same key and coordination domain, tokens strictly increase in grant
      * order, including grants with unconfirmed outcomes. Gaps are permitted; reuse
      * is forbidden. Renewal preserves the original token. The domain must not

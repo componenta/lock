@@ -47,7 +47,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
 
     public function tryAcquire(string $key, LockMode $mode = LockMode::Exclusive): ?LockInterface
     {
-        self::validateKey($key);
+        LockKey::validate($key);
         return $this->run(function () use ($key, $mode): ?LockInterface {
             $owner = $this->claim($key, $mode, null);
             if ($owner === null) {
@@ -64,7 +64,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
 
     public function tryAcquireLease(string $key, int $ttlMilliseconds, LockMode $mode = LockMode::Exclusive): ?LeaseInterface
     {
-        self::validateKey($key);
+        LockKey::validate($key);
         $ttl = self::ttl($ttlMilliseconds);
         return $this->run(function () use ($key, $mode, $ttl): ?LeaseInterface {
             $owner = $this->claim($key, $mode, $ttl);
@@ -83,7 +83,7 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
 
     public function tryAcquireFencedLease(string $key, int $ttlMilliseconds): ?FencedLeaseInterface
     {
-        self::validateKey($key);
+        LockKey::validate($key);
         $ttl = self::ttl($ttlMilliseconds);
         return $this->run(function () use ($key, $ttl): ?FencedLeaseInterface {
             $owner = $this->claim($key, LockMode::Exclusive, $ttl, fenced: true);
@@ -104,13 +104,6 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
     public function pruneExpired(): int
     {
         return $this->run(fn (): int => $this->sweep($this->sample()));
-    }
-
-    private static function validateKey(string $key): void
-    {
-        if ($key === '' || strlen($key) > 512 || preg_match('/[\x00-\x1f\x7f]/', $key) === 1) {
-            throw new InvalidArgumentException('Lock key must contain 1–512 bytes without ASCII control characters.');
-        }
     }
 
     private static function ttl(int $milliseconds): int

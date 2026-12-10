@@ -49,9 +49,10 @@ if ($lease !== null) {
 | `FencedLeaseManagerInterface` | Immediate acquisition of an exclusive lease with an ordering token. |
 | `FencedLeaseInterface` | Lease with an immutable positive `fencingToken`. |
 | `LockMode` | Shared or exclusive; neither interface assumes reentrancy or upgrade. |
+| `LockKey` | Shared byte-level key validation for all manager implementations. |
 | `LockWaiter` | Bounded polling for all three manager contracts; no ownership state. |
 
-The ordinary lock and unfenced lease managers support both modes; fenced leases are exclusive. Within the same coordination domain, shared owners coexist; an exclusive owner excludes every other owner for its key. Keys are exact byte strings of 1–512 bytes without ASCII control characters, not paths or normalized identifiers. Namespace tenant and resource identities at the application boundary.
+The ordinary lock and unfenced lease managers support both modes; fenced leases are exclusive. Within the same coordination domain, shared owners coexist; an exclusive owner excludes every other owner for its key. Keys are exact byte strings of 1–512 bytes without ASCII control characters, not paths or normalized identifiers. Namespace tenant and resource identities at the application boundary. Manager implementations use `LockKey::validate($key)`; it throws `InvalidArgumentException` on invalid input and never changes the key.
 
 `tryAcquire*` returns `null` only for confirmed contention; it does not wait for contention to resolve. Backend I/O can still take time. Invalid input throws `InvalidArgumentException`. Operational failures throw `LockException`; a backend that cannot establish whether a mutation took effect must throw `IndeterminateLockException`, not return `null` or `false`. Reconcile uncertain outcomes according to the adapter's contract; do not blindly repeat acquisition.
 

@@ -8,7 +8,7 @@ interface LeaseManagerInterface
 {
     /**
      * Acquire with a strictly positive TTL in milliseconds. Null means confirmed contention only.
-     * Keys contain 1–512 bytes without ASCII control characters. Both modes are supported.
+     * Keys follow LockKey::validate() (1–512 bytes without ASCII control characters). Both modes are supported.
      * @throws \InvalidArgumentException Invalid key or unsupported TTL value.
      * @throws LockException Operational failure, including indeterminate outcomes.
      */
