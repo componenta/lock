@@ -180,6 +180,7 @@ return [
         $same(true, $b->isHeld());
         $same(null, $second->tryAcquire('same'));
     },
+    ...require __DIR__ . '/clock-contract.php',
     ...require __DIR__ . '/wait-contract.php',
     ...require __DIR__ . '/fencing-contract.php',
     ...require __DIR__ . '/expiry-contract.php',

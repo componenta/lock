@@ -65,6 +65,10 @@ class Audit:
         self.env.pop("LOCK_QUALITY_COVERAGE_DIRECTORY", None)
         self.env.pop("LOCK_QUALITY_COVERAGE_SOURCE", None)
         self.env["COMPONENTA_LOCK_SRC"] = str(ROOT / "src")
+        clock_source = (ROOT / "vendor" / "componenta" / "clock" / "src").resolve()
+        if not (clock_source / "MonotonicClockInterface.php").is_file():
+            raise SystemExit("Install the real Clock dependency before auditing.")
+        self.env["COMPONENTA_CLOCK_SRC"] = str(clock_source)
         self.fork_count = 8
         self.pest_test = "tests/LockTest.php"
         self.expected = None
