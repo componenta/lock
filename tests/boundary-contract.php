@@ -17,7 +17,7 @@ $error = static function (Closure $operation): Throwable {
 
 return [
     'all acquisition capabilities accept the exact key and TTL boundaries' => static function (Closure $same) use ($error): void {
-        $manager = new MemoryLockManager(static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $maximum = intdiv(PHP_INT_MAX, 1_000_000);
         $key = str_repeat('x', 511) . "\xff";
         foreach ([
@@ -44,7 +44,7 @@ return [
     },
     'default owner capacity admits exactly ten thousand live grants' => static function (Closure $same) use ($error): void {
         $same(InvalidArgumentException::class, $error(static fn () => new MemoryLockManager(maxOwners: 0))::class);
-        $manager = new MemoryLockManager(static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $first = $manager->tryAcquire('key', LockMode::Shared);
         for ($i = 1; $i < 10_000; ++$i) {
             if ($manager->tryAcquire('key', LockMode::Shared) === null) {
@@ -57,7 +57,7 @@ return [
     },
     'observing expiry removes the dead owner and never resurrects it' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }));
         $lease = $manager->tryAcquireLease('key', 1);
         $now = 1_000_000;
         $same(false, $lease->isHeld());
@@ -68,10 +68,10 @@ return [
     'failed clock callbacks retain their cause and cannot mutate ownership' => static function (Closure $same) use ($error): void {
         $cause = new RuntimeException('Clock source failed.');
         $failed = false;
-        $manager = new MemoryLockManager(static function () use (&$failed, $cause): int {
+        $manager = new MemoryLockManager(lockClock(static function () use (&$failed, $cause): int {
             if ($failed) { throw $cause; }
             return 0;
-        });
+        }));
         $lease = $manager->tryAcquireLease('key', 100);
         $failed = true;
         foreach ([$lease->release(...), $lease->isHeld(...), static fn () => $lease->renew(200),
@@ -86,7 +86,7 @@ return [
         $same(true, $manager->tryAcquire('other')->release());
     },
     'unserialization cannot manufacture an owner or reset a manager' => static function (Closure $same) use ($error): void {
-        $manager = new MemoryLockManager(static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $lock = $manager->tryAcquire('key');
         $lease = $manager->tryAcquireLease('lease', 100);
         $fenced = $manager->tryAcquireFencedLease('fenced', 100);
@@ -107,7 +107,7 @@ return [
                 if (++$reads > 32) { throw new RuntimeException('Polling failed to make progress.'); }
                 return $now;
             };
-            $manager = new MemoryLockManager(static fn (): int => 0);
+            $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
             $held = $manager->tryAcquire('key');
             $sleeps = [];
             $sleep = static function (int $ns) use (&$now, &$sleeps, $held, $interrupted): void {
@@ -117,8 +117,8 @@ return [
                 if ($interrupted && $now >= 105_000_000) { $held->release(); }
             };
             $waiter = $interrupted
-                ? new LockWaiter(5, $clock, $sleep)
-                : new LockWaiter(nowNanoseconds: $clock, sleepNanoseconds: $sleep);
+                ? new LockWaiter(5, lockClock($clock), lockSleeper($sleep))
+                : new LockWaiter(clock: lockClock($clock), sleeper: lockSleeper($sleep));
             $lock = $waiter->acquireWithin($manager, 'key', $interrupted ? 10 : 25);
             if ($interrupted) {
                 $same([5_000_000, 3_000_000, 1_000_000], $sleeps);
@@ -143,14 +143,14 @@ return [
                 return null;
             }
         };
-        $waiter = new LockWaiter(1, static function () use (&$now): int { return $now; },
-            static function (): never { throw new RuntimeException('Sleep after observed deadline.'); });
+        $waiter = new LockWaiter(1, lockClock(static function () use (&$now): int { return $now; }),
+            lockSleeper(static function (): never { throw new RuntimeException('Sleep after observed deadline.'); }));
         $same(null, $waiter->acquireWithin($manager, 'key', 1));
     },
     'waiter validates maximum durations and initial clock failures before acquisition' => static function (Closure $same) use ($error): void {
         $maximum = intdiv(PHP_INT_MAX, 1_000_000);
-        $manager = new MemoryLockManager(static fn (): int => 0);
-        $waiter = new LockWaiter($maximum, static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
+        $waiter = new LockWaiter($maximum, lockClock(static fn (): int => 0));
         $same(true, $waiter->acquireWithin($manager, 'key', $maximum)->release());
         $same(InvalidArgumentException::class, $error(static fn () => new LockWaiter($maximum + 1))::class);
         $same(InvalidArgumentException::class, $error(static fn () => $waiter->acquireWithin($manager, 'key', $maximum + 1))::class);
@@ -160,10 +160,16 @@ return [
                 if ($value instanceof Throwable) { throw $value; }
                 return $value;
             };
-            $waiter = new LockWaiter(1, $clock);
+            $waiter = new LockWaiter(1, lockClock($clock));
             $observed = $error(static fn () => $waiter->acquireWithin($manager, 'key', 1));
             $same(LockException::class, $observed::class);
-            $same($value instanceof Throwable ? $value : null, $observed->getPrevious());
+            if ($value === null || $value === false) {
+                // A source violating the shared typed interface throws before
+                // the validator can see its returned value.
+                $same(true, $observed->getPrevious() instanceof TypeError);
+            } else {
+                $same($value instanceof Throwable ? $value : null, $observed->getPrevious());
+            }
             $same(true, $manager->tryAcquire('key')->release());
         }
     },

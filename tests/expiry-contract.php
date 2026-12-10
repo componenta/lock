@@ -9,7 +9,7 @@ use Componenta\Lock\MemoryLockManager;
 return [
     'renewing or releasing the earliest shared lease preserves later expiry' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }));
         $a = $manager->tryAcquireLease('key', 2, LockMode::Shared);
         $b = $manager->tryAcquireLease('key', 5, LockMode::Shared);
         $c = $manager->tryAcquireLease('key', 8, LockMode::Shared);
@@ -35,7 +35,7 @@ return [
     },
     'shortening a shared lease brings its expiry ahead of other owners' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }));
         $a = $manager->tryAcquireLease('key', 100, LockMode::Shared);
         $b = $manager->tryAcquireLease('key', 200, LockMode::Shared);
         $now = 1_000_000;
@@ -53,7 +53,7 @@ return [
     },
     'an unreachable expiry can be shortened to the last representable tick' => static function (Closure $same): void {
         $now = PHP_INT_MAX - 2_000_000;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }));
         $a = $manager->tryAcquireLease('key', 10, LockMode::Shared);
         $b = $manager->tryAcquireLease('key', 20, LockMode::Shared);
         $same(0, $manager->pruneExpired());
@@ -71,7 +71,7 @@ return [
     },
     'extending a reachable deadline beyond the clock range does not expire its owner' => static function (Closure $same): void {
         $now = PHP_INT_MAX - 2_000_000;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }));
         $lease = $manager->tryAcquireFencedLease('key', 1);
         $same(true, $lease->renew(3));
         $now = PHP_INT_MAX;
@@ -83,7 +83,7 @@ return [
     },
     'capacity reclamation and key reuse preserve unrelated live owners' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; }, maxOwners: 3);
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }), maxOwners: 3);
         $ordinary = $manager->tryAcquire('ordinary');
         $expired = $manager->tryAcquireLease('old', 1);
         $live = $manager->tryAcquireFencedLease('new', 10);

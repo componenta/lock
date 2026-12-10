@@ -13,7 +13,7 @@ use Componenta\Lock\MemoryLockManager;
 
 return [
     'successive fenced grants have strictly increasing immutable tokens' => static function (Closure $same): void {
-        $manager = new MemoryLockManager(static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $same(true, $manager instanceof FencedLeaseManagerInterface);
         $first = $manager->tryAcquireFencedLease('order', 100);
         $same(true, $first instanceof FencedLeaseInterface);
@@ -29,9 +29,9 @@ return [
     'fenced waiting preserves the acquired token and requested TTL' => static function (Closure $same): void {
         $now = 0;
         $clock = static function () use (&$now): int { return $now; };
-        $manager = new MemoryLockManager($clock);
+        $manager = new MemoryLockManager(lockClock($clock));
         $first = $manager->tryAcquireFencedLease('key', 5);
-        $waiter = new LockWaiter(2, $clock, static function (int $ns) use (&$now): void { $now += $ns; });
+        $waiter = new LockWaiter(2, lockClock($clock), lockSleeper(static function (int $ns) use (&$now): void { $now += $ns; }));
         $same(null, $waiter->acquireFencedLeaseWithin($manager, 'key', 10, 5));
         $same(5_000_000, $now);
         $second = $waiter->acquireFencedLeaseWithin($manager, 'key', 10, 0);
@@ -44,7 +44,7 @@ return [
     },
     'renewal preserves the token and expiry cannot resurrect an older grant' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }));
         $first = $manager->tryAcquireFencedLease('key', 5);
         $token = $first->fencingToken;
         $now = 4_000_000;
@@ -64,7 +64,7 @@ return [
         $same(true, $second->release());
     },
     'all acquisition capabilities share the same exclusion domain' => static function (Closure $same): void {
-        $manager = new MemoryLockManager(static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $shared = $manager->tryAcquire('key', LockMode::Shared);
         $sharedLease = $manager->tryAcquireLease('key', 100, LockMode::Shared);
         $same(null, $manager->tryAcquireFencedLease('key', 100));
@@ -86,7 +86,7 @@ return [
     },
     'invalid arguments and operational failures do not create fenced ownership' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(static function () use (&$now): int { return $now; }, maxOwners: 1);
+        $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now; }), maxOwners: 1);
         foreach ([['', 1], [str_repeat('x', 513), 1], ["x\n", 1], ['key', 0], ['key', -1], ['key', PHP_INT_MAX]] as [$key, $ttl]) {
             $caught = false;
             try { $manager->tryAcquireFencedLease($key, $ttl); } catch (InvalidArgumentException) { $caught = true; }
@@ -109,7 +109,7 @@ return [
         $same(true, $second->isHeld());
     },
     'fenced handles are immutable and cannot be cloned or serialized' => static function (Closure $same): void {
-        $manager = new MemoryLockManager(static fn (): int => 0);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $lease = $manager->tryAcquireFencedLease('key', 100);
         $token = $lease->fencingToken;
         $caught = false;
@@ -127,9 +127,9 @@ return [
     'fenced waiting retries contention but propagates indeterminate results unchanged' => static function (Closure $same): void {
         $now = 0;
         $clock = static function () use (&$now): int { return $now; };
-        $manager = new MemoryLockManager($clock);
+        $manager = new MemoryLockManager(lockClock($clock));
         $old = $manager->tryAcquireFencedLease('key', 3);
-        $waiter = new LockWaiter(2, $clock, static function (int $ns) use (&$now): void { $now += $ns; });
+        $waiter = new LockWaiter(2, lockClock($clock), lockSleeper(static function (int $ns) use (&$now): void { $now += $ns; }));
         $new = $waiter->acquireFencedLeaseWithin($manager, 'key', 10, 5);
         $same(4_000_000, $now);
         $same(true, $new !== null && $new->fencingToken > $old->fencingToken);

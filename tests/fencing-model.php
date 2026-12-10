@@ -17,7 +17,7 @@ $operations = 0;
 for ($seed = 1; $seed <= 100; ++$seed) {
     mt_srand($seed);
     $now = 0;
-    $manager = new MemoryLockManager(static function () use (&$now): int { return $now * 1_000_000; }, maxOwners: 12);
+    $manager = new MemoryLockManager(lockClock(static function () use (&$now): int { return $now * 1_000_000; }), maxOwners: 12);
     $active = [];
     $handles = [];
     $tokens = [];

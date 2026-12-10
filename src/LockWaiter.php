@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Componenta\Lock;
 
 use Closure;
+use Componenta\Clock\MonotonicClock;
+use Componenta\Clock\MonotonicClockInterface;
+use Componenta\Clock\NativeSleeper;
+use Componenta\Clock\SleeperInterface;
+use Componenta\Lock\Internal\LockTime;
 use InvalidArgumentException;
 use Throwable;
 
@@ -12,19 +17,11 @@ use Throwable;
 final readonly class LockWaiter
 {
     private int $pollNanoseconds;
-    /** @var Closure(): mixed */
-    private Closure $clock;
-    /** @var Closure(int): void */
-    private Closure $sleep;
 
-    /**
-     * @param (Closure(): mixed)|null $nowNanoseconds Nonnegative, nondecreasing integer nanoseconds.
-     * @param (Closure(int): void)|null $sleepNanoseconds May return early; the clock must eventually advance.
-     */
     public function __construct(
         int $pollIntervalMilliseconds = 10,
-        ?Closure $nowNanoseconds = null,
-        ?Closure $sleepNanoseconds = null,
+        private MonotonicClockInterface $clock = new MonotonicClock(),
+        private SleeperInterface $sleeper = new NativeSleeper(),
     ) {
         if (PHP_INT_SIZE !== 8) {
             throw new LockException('Lock waiting requires 64-bit PHP.');
@@ -33,8 +30,6 @@ final readonly class LockWaiter
             throw new InvalidArgumentException('Polling interval must be positive.');
         }
         $this->pollNanoseconds = self::nanoseconds($pollIntervalMilliseconds);
-        $this->clock = $nowNanoseconds ?? static fn () => hrtime(true);
-        $this->sleep = $sleepNanoseconds ?? self::nativeSleep(...);
     }
 
     /**
@@ -115,30 +110,17 @@ final readonly class LockWaiter
 
     private function sample(?int $previous = null): int
     {
-        try {
-            $now = ($this->clock)();
-        } catch (Throwable $e) {
-            throw new LockException('Monotonic clock failed.', 0, $e);
-        }
-        if (!is_int($now) || $now < 0 || ($previous !== null && $now < $previous)) {
-            throw new LockException('Invalid monotonic clock reading.');
-        }
-        return $now;
+        return LockTime::accept(LockTime::read($this->clock), $previous);
     }
 
     private function pause(int $nanoseconds): void
     {
+        // Requests are positive. Round a partial microsecond up, then recheck.
+        $microseconds = intdiv($nanoseconds - 1, 1000) + 1;
         try {
-            ($this->sleep)($nanoseconds);
-        } catch (Throwable $e) {
-            throw new LockException('Lock polling sleep failed.', 0, $e);
-        }
-    }
-
-    private static function nativeSleep(int $nanoseconds): void
-    {
-        if (time_nanosleep(intdiv($nanoseconds, 1_000_000_000), $nanoseconds % 1_000_000_000) === false) {
-            throw new LockException('Native sleep failed.');
+            $this->sleeper->sleepMicroseconds($microseconds);
+        } catch (Throwable $failure) {
+            throw new LockException('Lock polling sleep failed.', 0, $failure);
         }
     }
 }

@@ -16,7 +16,7 @@ foreach ([false, true] as $lease) {
     $acquisition = [];
     $release = [];
     for ($run = 0; $run < $runs; ++$run) {
-        $manager = new MemoryLockManager(static fn (): int => 0, maxOwners: $count);
+        $manager = new MemoryLockManager(lockClock(static fn (): int => 0), maxOwners: $count);
         $handles = [];
         $start = hrtime(true);
         for ($i = 0; $i < $count; ++$i) {

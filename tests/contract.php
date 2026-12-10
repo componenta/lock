@@ -7,6 +7,8 @@ use Componenta\Lock\LockMode;
 use Componenta\Lock\CapacityException;
 use Componenta\Lock\LockException;
 
+require_once __DIR__ . '/Timing.php';
+
 return [
     ...require __DIR__ . '/boundary-contract.php',
     'exclusive ownership excludes another acquisition until release' => static function (Closure $same): void {
@@ -35,7 +37,7 @@ return [
     },
     'expired owners cannot release or renew their successor' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$now): int { return $now; }));
         $first = $manager->tryAcquireLease('payment', 10);
         $same(true, $first !== null);
         $now = 9_999_999;
@@ -52,7 +54,7 @@ return [
     },
     'renewal replaces the duration without changing ownership' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$now): int { return $now; }));
         $lease = $manager->tryAcquireLease('job', 100);
         $now = 20_000_000;
         $same(true, $lease->renew(10));
@@ -65,7 +67,7 @@ return [
     },
     'shared leases and nonexpiring locks share the same ownership namespace' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$now): int { return $now; }));
         $lease = $manager->tryAcquireLease('catalog', 1, LockMode::Shared);
         $reader = $manager->tryAcquire('catalog', LockMode::Shared);
         $same(true, $lease !== null && $reader !== null);
@@ -79,7 +81,7 @@ return [
     },
     'capacity errors are not contention and expired entries free capacity' => static function (Closure $same): void {
         $now = 0;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$now): int { return $now; }, maxOwners: 2);
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$now): int { return $now; }), maxOwners: 2);
         $a = $manager->tryAcquire('a');
         $b = $manager->tryAcquireLease('b', 1);
         $same(null, $manager->tryAcquire('a'));
@@ -116,7 +118,7 @@ return [
     },
     'clock failures and backward readings cannot release live leases' => static function (Closure $same): void {
         $now = 100;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$now): mixed { return $now; });
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$now): mixed { return $now; }));
         $lease = $manager->tryAcquireLease('lease', 10);
         $plain = $manager->tryAcquire('plain');
         foreach ([99, -1, 100.0, null] as $invalid) {
@@ -132,7 +134,7 @@ return [
     },
     'near integer limits lease arithmetic stays exact' => static function (Closure $same): void {
         $now = PHP_INT_MAX - 1_000_000;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$now): int { return $now; });
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$now): int { return $now; }));
         $lease = $manager->tryAcquireLease('edge', 1);
         $now = PHP_INT_MAX - 1;
         $same(true, $lease->isHeld());
@@ -143,10 +145,10 @@ return [
     'reentrant clock callbacks cannot mutate the manager' => static function (Closure $same): void {
         $manager = null;
         $reenter = true;
-        $manager = new MemoryLockManager(nowNanoseconds: static function () use (&$manager, &$reenter): int {
+        $manager = new MemoryLockManager(clock: lockClock(static function () use (&$manager, &$reenter): int {
             if ($reenter) { $reenter = false; $manager->tryAcquire('nested'); }
             return 0;
-        });
+        }));
         $caught = false;
         try { $manager->tryAcquire('outer'); } catch (LockException) { $caught = true; }
         $same(true, $caught);

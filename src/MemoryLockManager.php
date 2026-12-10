@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Componenta\Lock;
 
 use Closure;
+use Componenta\Clock\MonotonicClock;
+use Componenta\Clock\MonotonicClockInterface;
+use Componenta\Lock\Internal\LockTime;
 use Componenta\Lock\Internal\MemoryFencedLease;
 use Componenta\Lock\Internal\MemoryLease;
 use Componenta\Lock\Internal\MemoryLock;
 use InvalidArgumentException;
 use LogicException;
 use stdClass;
-use Throwable;
 
 /** Process-local, non-reentrant reference implementation of all three acquisition capabilities. */
 final class MemoryLockManager implements LockManagerInterface, LeaseManagerInterface, FencedLeaseManagerInterface
@@ -25,12 +27,11 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
     private ?int $lastTick = null;
     private bool $busy = false;
     private readonly int $pid;
-    /** @var Closure(): mixed */
-    private readonly Closure $clock;
 
-    /** @param (Closure(): mixed)|null $nowNanoseconds Nonnegative, nondecreasing integer nanoseconds. */
-    public function __construct(?Closure $nowNanoseconds = null, private readonly int $maxOwners = 10_000)
-    {
+    public function __construct(
+        private readonly MonotonicClockInterface $clock = new MonotonicClock(),
+        private readonly int $maxOwners = 10_000,
+    ) {
         if (PHP_INT_SIZE !== 8) {
             throw new LockException('Memory locks require 64-bit PHP.');
         }
@@ -42,7 +43,6 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
             throw new LockException('Cannot identify the current process.');
         }
         $this->pid = $pid;
-        $this->clock = $nowNanoseconds ?? static fn () => hrtime(true);
     }
 
     public function tryAcquire(string $key, LockMode $mode = LockMode::Exclusive): ?LockInterface
@@ -137,19 +137,13 @@ final class MemoryLockManager implements LockManagerInterface, LeaseManagerInter
 
     private function sample(): int
     {
-        try {
-            $now = ($this->clock)();
-        } catch (Throwable $e) {
-            throw new LockException('Monotonic clock failed.', 0, $e);
-        }
+        $now = LockTime::read($this->clock);
         // An injected clock can fork after the operation's entry check.
         if (getmypid() !== $this->pid) {
             throw new LockException('Memory locks cannot be used after a fork.');
         }
-        if (!is_int($now) || $now < 0 || ($this->lastTick !== null && $now < $this->lastTick)) {
-            throw new LockException('Invalid monotonic clock reading.');
-        }
-        return $this->lastTick = $now;
+
+        return $this->lastTick = LockTime::accept($now, $this->lastTick);
     }
 
     private function claim(string $key, LockMode $mode, ?int $ttl, bool $fenced = false): ?object

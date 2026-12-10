@@ -45,7 +45,7 @@ $operations = [
 foreach ($operations as $name => $operation) {
     $forkOnRead = false;
     $child = null;
-    $manager = new MemoryLockManager(static function () use (&$forkOnRead, &$child): int {
+    $manager = new MemoryLockManager(lockClock(static function () use (&$forkOnRead, &$child): int {
         if ($forkOnRead) {
             $forkOnRead = false;
             $child = pcntl_fork();
@@ -54,7 +54,7 @@ foreach ($operations as $name => $operation) {
             }
         }
         return 0;
-    });
+    }));
     $lease = $manager->tryAcquireLease('existing', 100);
     if ($lease === null) {
         throw new RuntimeException('Fixture acquisition failed.');

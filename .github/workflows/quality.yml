@@ -13,6 +13,14 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/clock
+          ref: a38d77b335c76c4e27f77c6f4878c23879b45717
+          path: .integration-clock
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -21,7 +29,16 @@ jobs:
           coverage: xdebug
       - name: Install reviewed dependencies
         id: dependencies
-        run: composer install --no-interaction --prefer-dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C .integration-clock rev-parse HEAD)" = "a38d77b335c76c4e27f77c6f4878c23879b45717"
+          composer validate --strict
+          composer config --json repositories.unified-clock '{"type":"path","url":".integration-clock","options":{"symlink":false,"versions":{"componenta/clock":"2.1.0"}}}'
+          composer install --no-interaction --prefer-dist
+          cmp .integration-clock/src/MonotonicReading.php vendor/componenta/clock/src/MonotonicReading.php
+          cmp .integration-clock/src/MonotonicClock.php vendor/componenta/clock/src/MonotonicClock.php
+          cmp .integration-clock/src/NativeSleeper.php vendor/componenta/clock/src/NativeSleeper.php
       - name: Measure PHP line coverage with process hits
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: python3 tools/quality-audit.py coverage
