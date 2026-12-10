@@ -88,9 +88,9 @@ Fencing is effective only if the protected resource atomically rejects older tok
 
 ## Integration boundaries
 
-This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File, Redis and database adapters belong in separate packages. Waiting remains a policy separate from the manager contracts. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter provides fencing only within its own lifetime and is not suitable for durable or cross-process fencing. No distributed safety or exactly-once effect is claimed.
+This package does not replace `componenta/file-lock` (native file synchronization) or `componenta/cqrs-lock` (CQRS middleware). File and Redis implementations belong in their respective packages. Waiting remains a policy separate from the manager contracts. Distributed lease ownership alone cannot prevent an expired owner from writing to an external resource: use atomic conditional writes or backend-validated fencing where necessary. The memory adapter provides fencing only within its own lifetime and is not suitable for durable or cross-process fencing. No distributed safety or exactly-once effect is claimed.
 
-The [file adapter](integration/file-lock/README.md) is staged as a separate Composer module, without adding any dependency to the Lock core. It implements ordinary keyed local file locks only.
+[Componenta File Lock](https://github.com/componenta/file-lock) owns both native file synchronization and `Componenta\Stdlib\FileLockManager`, which implements the shared `LockManagerInterface` for ordinary keyed local locks. It depends on this core; this core does not depend on it.
 
 ## Development
 
@@ -104,6 +104,6 @@ composer test:pest       # same contract scenarios through Pest
 composer analyse
 ```
 
-The current verified CI passes Linux/Windows × PHP 8.4/8.5, 42 Pest contracts (323 assertions), maximum-level PHPStan, eight POSIX fork checks and the independent 100,000-operation model. The Linux quality audit requires at least 90% statement coverage and strict mutation score, including all generated mutants in the denominator. The latest result is 182/187 covered statements (97.33%) and 229/251 detected mutants (91.24%). See [verification](docs/verification.md), [compatibility CI](https://github.com/componenta/lock/actions/runs/47895028785) and [quality CI](https://github.com/componenta/lock/actions/runs/47895028696).
+The current verified CI passes Linux/Windows × PHP 8.4/8.5, 42 Pest contracts (323 assertions), maximum-level PHPStan, eight POSIX fork checks and the independent 100,000-operation model. The Linux quality audit requires at least 90% statement coverage and strict mutation score, including all generated mutants in the denominator. The latest result is 182/187 covered statements (97.33%) and 229/251 detected mutants (91.24%). See [verification](docs/verification.md), [compatibility CI](https://github.com/componenta/lock/actions/runs/48582056980) and [quality CI](https://github.com/componenta/lock/actions/runs/48582056998).
 
-The [Redis lease adapter](https://github.com/componenta/lock-redis) is independently verified against the reviewed core source. The staged file adapter remains a separate Composer module under `integration/file-lock`; it has its own coverage and mutation denominators.
+The [Redis lease adapter](https://github.com/componenta/lock-redis) is independently verified against the reviewed core source. File Lock runs its own combined native and keyed-manager contract, process-coverage and mutation suites.

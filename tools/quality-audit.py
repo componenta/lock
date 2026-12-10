@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure PHP coverage and physical AST mutations of core or staged file adapter.
+"""Measure PHP coverage and physical AST mutations of the Lock core.
 
 The coverage denominator is Pest's Clover statement map. Extra real process
 hits may cover its existing lines, never add to or remove from that denominator.
@@ -55,24 +55,18 @@ def require_pass(work, command, env, label, timeout=90):
 
 
 class Audit:
-    def __init__(self, module):
-        self.module = module
-        self.project = ROOT if module == "core" else ROOT / "integration/file-lock"
-        self.report = ROOT / ".quality" / module
+    def __init__(self):
+        self.module = "core"
+        self.project = ROOT
+        self.report = ROOT / ".quality" / "core"
         self.report.mkdir(parents=True, exist_ok=True)
         self.env = dict(os.environ, XDEBUG_MODE="off")
         self.env.pop("COMPOSER", None)
         self.env.pop("LOCK_QUALITY_COVERAGE_DIRECTORY", None)
         self.env.pop("LOCK_QUALITY_COVERAGE_SOURCE", None)
         self.env["COMPONENTA_LOCK_SRC"] = str(ROOT / "src")
-        if module == "file":
-            self.env["COMPOSER"] = "composer.dev.json"
-            native = self.project / "vendor/componenta/file-lock/src"
-            if not native.is_dir():
-                raise SystemExit("Install reviewed native file-lock dependency first.")
-            self.env["COMPONENTA_FILE_LOCK_SRC"] = str(native)
-        self.fork_count = 8 if module == "core" else 5
-        self.pest_test = "tests/LockTest.php" if module == "core" else "tests/FileLockAdapterTest.php"
+        self.fork_count = 8
+        self.pest_test = "tests/LockTest.php"
         self.expected = None
 
     def commands(self):
@@ -80,9 +74,8 @@ class Audit:
             ("portable", [PHP, "tests/run.php", "--fail-fast"], lambda s: SUMMARY.findall(s) == [(self.expected, "0")]),
             ("fork", [PHP, "tests/fork.php"], lambda s: s.count("PASS ") == self.fork_count),
         ]
-        if self.module == "core":
-            tests.append(("model", [PHP, "tests/fencing-model.php"],
-                          lambda s: "PASS 100000 operations, 163793 comparisons, 1218 fenced grants" in s))
+        tests.append(("model", [PHP, "tests/fencing-model.php"],
+                      lambda s: "PASS 100000 operations, 163793 comparisons, 1218 fenced grants" in s))
         return tests
 
     def copy(self, work):
@@ -246,12 +239,11 @@ class Audit:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("module", choices=["core", "file"])
     parser.add_argument("mode", choices=["coverage", "mutation"])
     args = parser.parse_args()
     if os.name != "posix":
         raise SystemExit("This process audit runs on Linux/POSIX.")
-    audit = Audit(args.module)
+    audit = Audit()
     getattr(audit, args.mode)()
 
 
