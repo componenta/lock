@@ -1,7 +1,7 @@
 # Componenta Lock
 
 Framework-independent lock ownership and renewable lease contracts for PHP 8.4+.
-The included reference adapter is process-local and requires 64-bit PHP. No runtime Composer dependencies. [Русский обзор](README.ru.md).
+The included reference adapter is process-local and requires 64-bit PHP. The package uses `componenta/clock:^2.1` for monotonic time and sleeping. [Русский обзор](README.ru.md).
 
 ## Installation
 
@@ -97,6 +97,7 @@ This package does not replace `componenta/file-lock` (native file synchronizatio
 
 ```sh
 php tests/run.php        # standalone contracts with installed or explicit Clock source
+php -d pcre.jit=0 -d pcre.backtrack_limit=0 tests/run.php # byte-level key validation with restricted PCRE
 php tests/fork.php       # optional pcntl process-isolation check
 php tests/fencing-model.php # deterministic mixed-acquisition model
 php tools/benchmark-shared.php 3000 3 # shared-owner microbenchmark

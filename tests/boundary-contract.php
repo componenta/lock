@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Componenta\Lock\CapacityException;
 use Componenta\Lock\LockException;
 use Componenta\Lock\LockInterface;
+use Componenta\Lock\LockKey;
 use Componenta\Lock\LockManagerInterface;
 use Componenta\Lock\LockMode;
 use Componenta\Lock\LockWaiter;
@@ -16,6 +17,17 @@ $error = static function (Closure $operation): Throwable {
 };
 
 return [
+    'lock keys preserve all non-control bytes and reject every ASCII control' => static function (Closure $same): void {
+        for ($byte = 0; $byte <= 255; ++$byte) {
+            $accepted = true;
+            try {
+                LockKey::validate('prefix' . chr($byte) . 'suffix');
+            } catch (InvalidArgumentException) {
+                $accepted = false;
+            }
+            $same($byte >= 32 && $byte !== 127, $accepted);
+        }
+    },
     'all acquisition capabilities accept the exact key and TTL boundaries' => static function (Closure $same) use ($error): void {
         $manager = new MemoryLockManager(lockClock(static fn (): int => 0));
         $maximum = intdiv(PHP_INT_MAX, 1_000_000);
